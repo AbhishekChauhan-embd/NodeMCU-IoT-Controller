@@ -3,11 +3,13 @@ package com.example.nodemcuiotcontrol;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.Button;
-import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.content.Intent;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "MainActivity";
@@ -17,12 +19,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView txtDeviceStatus;
     private TextView txtLedStatus;
 
-    private EditText edtMqttPassword;
-
-    private Button btnConnect;
-    private Button btnDisconnect;
-    private Button btnLedOn;
-    private Button btnLedOff;
+    private SwitchCompat switchLed;
+    private boolean isUpdatingLedSwitch = false;
+    private Button btnBrokerSettings;
 
     // MQTT manager
     private MqttManager mqttManager;
@@ -32,6 +31,21 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
+        //btnBrokerSettings = findViewById(R.id.btnBrokerSettings);
+
+        LinearLayout cardMqttBroker =
+                findViewById(R.id.cardMqttBroker);
+
+        cardMqttBroker.setOnClickListener(v -> {
+            Intent intent = new Intent(
+                    MainActivity.this,
+                    BrokerConnectionActivity.class
+            );
+            startActivity(intent);
+        });
+
+        cardMqttBroker.setClickable(true);
+        cardMqttBroker.setFocusable(true);
 
         initializeViews();
 
@@ -39,9 +53,12 @@ public class MainActivity extends AppCompatActivity {
 
         setupButtonListeners();
 
-        updateBrokerStatus(false);
+        updateBrokerStatus(mqttManager.isConnected());
         updateDeviceStatus(false);
         txtLedStatus.setText("Current Status: Unknown");
+
+        // Automatically connect using saved MQTT credentials
+        autoConnectWithSavedPassword();
     }
 
     // Initialize UI components
@@ -51,85 +68,70 @@ public class MainActivity extends AppCompatActivity {
         txtDeviceStatus = findViewById(R.id.txtDeviceStatus);
         txtLedStatus = findViewById(R.id.txtLedStatus);
 
-        edtMqttPassword = findViewById(R.id.edtMqttPassword);
-
-        btnConnect = findViewById(R.id.btnConnect);
-        btnDisconnect = findViewById(R.id.btnDisconnect);
-
-        btnLedOn = findViewById(R.id.btnLedOn);
-        btnLedOff = findViewById(R.id.btnLedOff);
+        switchLed = findViewById(R.id.switchLed);
     }
 
     // Initialize MQTT manager
     private void initializeMqttManager() {
 
-        mqttManager = new MqttManager(
+        NodeMCUIoTApplication app =
+                (NodeMCUIoTApplication) getApplication();
+
+        mqttManager = app.getMqttManager();
+
+        mqttManager.setConnectionListener(
                 new MqttManager.ConnectionListener() {
 
                     @Override
                     public void onConnected() {
-
                         runOnUiThread(() -> {
-
                             Log.d(TAG, "MQTT Connected");
-
                             updateBrokerStatus(true);
-
-                            //showToast("Connected to EMQX");
                         });
                     }
 
                     @Override
                     public void onDisconnected() {
-
                         runOnUiThread(() -> {
-
                             Log.d(TAG, "MQTT Disconnected");
-
                             updateBrokerStatus(false);
-
                             showToast("MQTT Disconnected");
                         });
                     }
 
                     @Override
                     public void onError(String message) {
-
                         runOnUiThread(() -> {
-
                             Log.e(TAG, "MQTT Error: " + message);
-
                             showToast("MQTT Error: " + message);
-
                             updateBrokerStatus(mqttManager.isConnected());
                         });
                     }
 
                     @Override
                     public void onMessageReceived(String topic, String message) {
-
                         runOnUiThread(() -> {
 
-                            Log.d(TAG, "Received topic: " + topic);
-                            Log.d(TAG, "Received message: " + message);
+                            Log.d(TAG, "MainActivity received message");
+                            Log.d(TAG, "Topic: " + topic);
+                            Log.d(TAG, "Message: " + message);
 
-                            // NodeMCU connection status
                             if (topic.equals("abhishek/nodemcu-01/status")) {
 
                                 if (message.equalsIgnoreCase("online")) {
                                     updateDeviceStatus(true);
-                                }
-                                else if (message.equalsIgnoreCase("offline")) {
+                                    Log.d(TAG, "NodeMCU UI updated: ONLINE");
+                                } else if (message.equalsIgnoreCase("offline")) {
                                     updateDeviceStatus(false);
+                                    Log.d(TAG, "NodeMCU UI updated: OFFLINE");
                                 }
-                            }
-                            // LED status feedback
-                            else if (topic.equals("abhishek/nodemcu-01/status/builtinLed")) {
+
+                            } else if (topic.equals(
+                                    "abhishek/nodemcu-01/status/builtinLed")) {
 
                                 if (message.equalsIgnoreCase("ON")) {
                                     updateLedStatus(true);
-                                }
-                                else if (message.equalsIgnoreCase("OFF")) {
+                                } else if (message.equalsIgnoreCase("OFF")) {
                                     updateLedStatus(false);
                                 }
                             }
@@ -138,53 +140,64 @@ public class MainActivity extends AppCompatActivity {
 
                     @Override
                     public void onPublishComplete(String topic) {
-
-                        runOnUiThread(() -> {
-
-                            Log.d(TAG, "Publish completed: " + topic);
-
-                        });
+                        runOnUiThread(() ->
+                                Log.d(TAG, "Publish completed: " + topic));
                     }
                 }
         );
     }
 
+    // Automatically connect using saved password
+    private void autoConnectWithSavedPassword() {
+
+        // Do not connect if already connected
+        if (mqttManager.isConnected()) {
+            Log.d(TAG, "MQTT already connected. Skipping auto-connect.");
+            return;
+        }
+
+        // Respect user's manual disconnect
+        if (mqttManager.isManuallyDisconnected()) {
+            Log.d(TAG, "Manual disconnect detected. Skipping auto-connect.");
+            return;
+        }
+
+        // Check whether a password is saved
+        if (!MqttCredentialStorage.hasSavedPassword(this)) {
+            Log.d(TAG, "No saved MQTT password. Auto-connect skipped.");
+            return;
+        }
+
+        // Retrieve saved password
+        String savedPassword =
+                MqttCredentialStorage.getPassword(this);
+
+        if (savedPassword == null || savedPassword.isEmpty()) {
+            Log.e(TAG, "Unable to retrieve saved MQTT password.");
+            return;
+        }
+
+        Log.d(TAG, "Saved MQTT credentials found. Starting auto-connect.");
+
+        mqttManager.connect(savedPassword);
+    }
+
     // Configure button click listeners
     private void setupButtonListeners() {
 
-        btnConnect.setOnClickListener(view -> {
+        switchLed.setOnCheckedChangeListener((buttonView, isChecked) -> {
 
-            String password =
-                    edtMqttPassword.getText().toString();
-
-            if (password.isEmpty()) {
-
-                edtMqttPassword.setError("Enter MQTT password");
+            if (isUpdatingLedSwitch) {
                 return;
             }
 
-            txtBrokerStatus.setText("Connecting...");
-            btnConnect.setEnabled(false);
+            if (mqttManager != null && mqttManager.isConnected()) {
 
-            mqttManager.connect(password);
-        });
+                mqttManager.publishLedCommand(
+                        isChecked ? "ON" : "OFF"
+                );
 
-        btnDisconnect.setOnClickListener(view -> {
-
-            mqttManager.disconnect();
-
-        });
-
-        btnLedOn.setOnClickListener(view -> {
-
-            mqttManager.publishLedCommand("ON");
-
-        });
-
-        btnLedOff.setOnClickListener(view -> {
-
-            mqttManager.publishLedCommand("OFF");
-
+            }
         });
     }
 
@@ -194,7 +207,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (connected) {
 
-            txtBrokerStatus.setText("● MQTT Broker: Connected");
+            txtBrokerStatus.setText("● CONNECTED");
 
             txtBrokerStatus.setTextColor(
                     getColor(android.R.color.holo_green_dark)
@@ -202,18 +215,13 @@ public class MainActivity extends AppCompatActivity {
 
         } else {
 
-            txtBrokerStatus.setText("● MQTT Broker: Disconnected");
+            txtBrokerStatus.setText("● DISCONNECTED");
 
             txtBrokerStatus.setTextColor(
                     getColor(android.R.color.holo_red_dark)
             );
         }
-
-        btnConnect.setEnabled(!connected);
-        btnDisconnect.setEnabled(connected);
-
-        btnLedOn.setEnabled(connected);
-        btnLedOff.setEnabled(connected);
+        switchLed.setEnabled(connected);
     }
 
 
@@ -222,7 +230,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (online) {
 
-            txtDeviceStatus.setText("● NodeMCU: Online");
+            txtDeviceStatus.setText("● ONLINE");
 
             txtDeviceStatus.setTextColor(
                     getColor(android.R.color.holo_green_dark)
@@ -230,7 +238,7 @@ public class MainActivity extends AppCompatActivity {
 
         } else {
 
-            txtDeviceStatus.setText("● NodeMCU: Offline");
+            txtDeviceStatus.setText("● OFFLINE");
 
             txtDeviceStatus.setTextColor(
                     getColor(android.R.color.holo_red_dark)
@@ -241,9 +249,15 @@ public class MainActivity extends AppCompatActivity {
     // Update LED status based on NodeMCU feedback
     private void updateLedStatus(boolean isOn) {
 
+        isUpdatingLedSwitch = true;
+
+        switchLed.setChecked(isOn);
+
+        isUpdatingLedSwitch = false;
+
         if (isOn) {
 
-            txtLedStatus.setText("Current Status: ON");
+            txtLedStatus.setText("Status: ON");
 
             txtLedStatus.setTextColor(
                     getColor(android.R.color.holo_green_dark)
@@ -251,7 +265,7 @@ public class MainActivity extends AppCompatActivity {
 
         } else {
 
-            txtLedStatus.setText("Current Status: OFF");
+            txtLedStatus.setText("Status: OFF");
 
             txtLedStatus.setTextColor(
                     getColor(android.R.color.holo_red_dark)
@@ -270,10 +284,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (mqttManager != null) {
+
+            initializeMqttManager();
+
+            // Refresh broker connection status
+            updateBrokerStatus(mqttManager.isConnected());
+
+            // Refresh latest NodeMCU status
+            updateDeviceStatus(mqttManager.isDeviceOnline());
+
+            if (mqttManager.isLedStatusKnown()) {
+                updateLedStatus(mqttManager.isLedOn());
+            }
+        }
+    }
+    @Override
     protected void onDestroy() {
 
         if (mqttManager != null) {
-            mqttManager.disconnect();
+            mqttManager.removeConnectionListener();
         }
 
         super.onDestroy();
