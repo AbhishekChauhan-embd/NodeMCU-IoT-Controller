@@ -37,7 +37,7 @@ void IOT_AP_ini()
   
   Serial.println("");
   Serial.println("===================================================");
-  Serial.print  ("=             NodeMCU EMQX Cloud MQTT             =");
+  Serial.println("=             NodeMCU EMQX Cloud MQTT             =");
   Serial.println("===================================================");
 
   pinMode(LED_DEVICE_READY, OUTPUT);
@@ -93,12 +93,48 @@ void IOT_AP_1000ms()
     }
 }
 
+
+void scanWiFi()
+{
+  WiFi.mode(WIFI_STA);
+
+    Serial.println();
+    Serial.println("Scanning nearby WiFi networks...");
+
+    int networksFound = WiFi.scanNetworks();
+
+    if (networksFound == 0) {
+
+        Serial.println("No networks found!");
+
+    } else {
+
+        Serial.print(networksFound);
+        Serial.println(" networks found:");
+
+        for (int i = 0; i < networksFound; i++) {
+
+            Serial.print(i + 1);
+            Serial.print(". SSID: ");
+            Serial.print(WiFi.SSID(i));
+
+            Serial.print(" | RSSI: ");
+            Serial.print(WiFi.RSSI(i));
+
+            Serial.print(" dBm | Security: ");
+            Serial.println(WiFi.encryptionType(i));
+        }
+    }
+
+    WiFi.scanDelete();
+}
 /*---------------------------------------------------------------
 API : connectWiFi
 Functoin: This API is responsible to connect NodeMCU to the WiFi
 ---------------------------------------------------------------*/
 void connectWiFi()
 {
+  scanWiFi();
   Serial.println();
   Serial.print("Connecting to ");
   Serial.println();
