@@ -22,8 +22,14 @@ unsigned long previousMillis1000ms = 0;
 
 bool flgDeviceReadyLedStatus = 0;
 
+unsigned long restorationTime = 0;
+unsigned long wifiConnectionTime = 0;
+unsigned long brokerConnectionTime = 0;
+
 void IOT_AP_ini()
 {
+
+  restorationTime = wifiConnectionTime = brokerConnectionTime = millis();
   // Start Serial monitor
   Serial.begin(115200);
   delay(1000);
@@ -54,7 +60,7 @@ void IOT_AP_10ms()
    // MQTT processing
     mqttClient.loop();
     
-  //Serial.println("10ms tick: System is running smoothly!");
+  //Serial.println("10ms tick: mqttClient.loop is running smoothly!");
   
   // if(WiFi.status() != WL_CONNECTED)
   // {
@@ -87,6 +93,10 @@ void IOT_AP_1000ms()
     }
 }
 
+/*---------------------------------------------------------------
+API : connectWiFi
+Functoin: This API is responsible to connect NodeMCU to the WiFi
+---------------------------------------------------------------*/
 void connectWiFi()
 {
   Serial.println();
@@ -117,10 +127,18 @@ void connectWiFi()
     Serial.print("Signal Strength : ");
     Serial.print(WiFi.RSSI());
     Serial.println(" dBm");
+
+    Serial.print("WiFi Connection Time in : ");
+    Serial.print((millis() - wifiConnectionTime) / 1000.0);
+    Serial.println(" s");
   }
 
 }
 
+/*----------------------------------------------------------------------
+API : configureMQTT
+Functoin: This API is responsible to configure MQTT broker
+----------------------------------------------------------------------*/
 void configureMQTT()
 {
 
@@ -138,6 +156,10 @@ void configureMQTT()
   connectMQTT();
 }
 
+/*----------------------------------------------------------------------
+API : connectMQTT
+Functoin: This API is responsible to connect NodeMCU to the MQTT broker
+----------------------------------------------------------------------*/
 void connectMQTT()
 {
   while(!mqttClient.connected())
@@ -167,14 +189,31 @@ void connectMQTT()
     {
       Serial.println("Connected to EMQX successfully!");
 
+      Serial.print("Broker connected in : ");
+      Serial.print((millis() - brokerConnectionTime) / 1000.0);
+      Serial.println(" s");
+
       //Publish device status.
-      mqttClient.publish(TOPIC_STATUS,"online",true);
+      mqttClient.publish(TOPIC_STATUS, "online",true);
 
-      //Subscribe to LED command.
-      mqttClient.subscribe(TOPIC_BUILTIN_LED_COMMAND,1);
+      // Subscribe to LED desired state.
+      bool subscribed = mqttClient.subscribe(TOPIC_BUILTIN_LED_DESIRED_STATUS,1);
 
-      Serial.print("Subscribed to: ");
-      Serial.println(TOPIC_BUILTIN_LED_COMMAND);
+      if(subscribed)
+      {
+        Serial.println("Subscribed to LED desired state successfully.");
+
+        Serial.print("Subscribed to: ");
+        Serial.println(TOPIC_BUILTIN_LED_DESIRED_STATUS);
+
+        Serial.print("NodeMCU state restored in : ");
+        Serial.print((millis() - restorationTime) / 1000.0);
+        Serial.println(" s");
+      }
+      else
+      {
+          Serial.println("LED desired state subscription failed.");
+      }
     }
     else{
       Serial.print("MQTT connection failed. State = ");
@@ -191,12 +230,12 @@ void connectMQTT()
 void mqttCallback(char* topic, byte* payload, unsigned int length)
 {
   Serial.println();
-  Serial.print("MQTT Message received");
-  Serial.println();
-
-  Serial.print("Topic : ");
+  Serial.println("========== MQTT CALLBACK TRIGGERED ==========");
+  Serial.print("Received Topic: ");
   Serial.println(topic);
-  Serial.print("Message : ");
+
+  Serial.print("Payload Length: ");
+  Serial.println(length);
 
   String message = "";
 
@@ -210,7 +249,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length)
   message.trim();
   message.toUpperCase();
 
-  if(String(topic) == TOPIC_BUILTIN_LED_COMMAND)
+  if(String(topic) == TOPIC_BUILTIN_LED_DESIRED_STATUS)
   {
     builtinLedHendler(message);
   }
@@ -219,18 +258,56 @@ void mqttCallback(char* topic, byte* payload, unsigned int length)
 /*----------------------BUILTIN LED Handler------------------------*/
 void builtinLedHendler(String message)
 {
+  bool validCommand = false;
+  const char* ledStatus = nullptr;
+  
   if(message == "ON")
   {
     digitalWrite(LED_DEVICE_READY, ON);
     Serial.print("LED STATUS : ");
     Serial.println(message);
+
+    ledStatus = "ON";
+    validCommand = true;
   }
   else if(message == "OFF")
   {
     digitalWrite(LED_DEVICE_READY, OFF);
     Serial.print("LED STATUS: ");
     Serial.println(message);
+
+    ledStatus = "OFF";
+    validCommand = true;
   }
+
+  if(validCommand)
+  {
+    Serial.print("LED STATUS : ");
+    Serial.println(ledStatus);
+
+    if(mqttClient.connected())
+    {
+      bool published = mqttClient.publish(
+        TOPIC_BUILTIN_LED_STATUS,
+        ledStatus,
+        true
+      );
+
+      if(published)
+      {
+        Serial.println("LED status feedback published successfully.");
+      }
+      else
+      {
+        Serial.println("LED status feedback publishing failed.");
+      }
+    }
+  }
+  else
+  {
+    Serial.println("Invalid LED command received.");
+  }
+  
 }
 
 
