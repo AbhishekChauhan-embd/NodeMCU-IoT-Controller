@@ -47,6 +47,10 @@ public class MqttManager {
     private volatile boolean ledStatusKnown = false;
     private volatile boolean ledOn = false;
 
+    // Pending timer command
+    private String pendingTimerCommand = null;
+    private TimerPublishCallback pendingTimerCallback = null;
+
     // Activity listener
     private volatile ConnectionListener listener;
 
@@ -62,6 +66,14 @@ public class MqttManager {
         void onMessageReceived(String topic, String message);
 
         void onPublishComplete(String topic);
+    }
+
+    // Callback for timer-triggered MQTT commands
+    public interface TimerPublishCallback {
+
+        void onSuccess();
+
+        void onFailure(String error);
     }
 
     // Constructor
@@ -154,6 +166,7 @@ public class MqttManager {
                     Log.e(TAG, "MQTT connection failed", exception);
 
                     notifyError(getErrorMessage(exception));
+                    failPendingTimerCommand(getErrorMessage(exception));
                 }
             });
 
@@ -165,6 +178,7 @@ public class MqttManager {
             Log.e(TAG, "MQTT connection exception", e);
 
             notifyError(getErrorMessage(e));
+            failPendingTimerCommand(getErrorMessage(e));
         }
     }
 
@@ -215,6 +229,9 @@ public class MqttManager {
                 subscribe(LED_DESIRED_STATE_TOPIC);
 
                 notifyConnected();
+
+                // Execute pending timer command after successful connection
+                publishPendingTimerCommand();
             }
 
             @Override
@@ -275,6 +292,10 @@ public class MqttManager {
 
         // Record manual disconnect even if connection is still pending.
         manuallyDisconnected = true;
+
+        failPendingTimerCommand(
+                "MQTT connection manually disconnected"
+        );
 
         if (disconnectInProgress) {
             Log.d(TAG, "Disconnection already in progress");
@@ -359,6 +380,152 @@ public class MqttManager {
         }
 
         publishRetainedMessage(LED_DESIRED_STATE_TOPIC, command);
+    }
+
+    // Connect to MQTT if required, then publish timer command
+    public synchronized void connectAndPublishLedCommand(
+            String command,
+            String password,
+            TimerPublishCallback callback) {
+
+        if (!"ON".equals(command) && !"OFF".equals(command)) {
+
+            callback.onFailure("Invalid LED command");
+            return;
+        }
+
+        if (callback == null) {
+            Log.e(TAG, "Timer callback is null");
+            return;
+        }
+
+        // Only one pending timer command is supported in V1.
+        if (pendingTimerCallback != null) {
+
+            callback.onFailure("Another timer command is already pending");
+            return;
+        }
+
+        if (disconnectInProgress) {
+
+            callback.onFailure("MQTT disconnection is in progress");
+            return;
+        }
+
+        pendingTimerCommand = command;
+        pendingTimerCallback = callback;
+
+        Log.d(TAG, "Timer command queued: " + command);
+
+        if (isConnected()) {
+
+            publishPendingTimerCommand();
+
+        } else {
+
+            if (password == null || password.isEmpty()) {
+
+                failPendingTimerCommand(
+                        "Saved MQTT password is unavailable"
+                );
+
+                return;
+            }
+
+            Log.d(TAG, "MQTT disconnected. Reconnecting for timer command.");
+
+            connect(password);
+        }
+    }
+
+    // Publish pending timer command after MQTT connection
+    private void publishPendingTimerCommand() {
+
+        final String command;
+        final TimerPublishCallback callback;
+
+        synchronized (this) {
+
+            if (!isConnected() || pendingTimerCallback == null) {
+                return;
+            }
+
+            command = pendingTimerCommand;
+            callback = pendingTimerCallback;
+
+            // Clear pending request before starting asynchronous publish.
+            pendingTimerCommand = null;
+            pendingTimerCallback = null;
+        }
+
+        try {
+
+            MqttMessage message = new MqttMessage(
+                    command.getBytes(StandardCharsets.UTF_8)
+            );
+
+            message.setQos(QOS);
+            message.setRetained(true);
+
+            mqttClient.publish(
+                    LED_DESIRED_STATE_TOPIC,
+                    message,
+                    null,
+                    new IMqttActionListener() {
+
+                        @Override
+                        public void onSuccess(IMqttToken asyncActionToken) {
+
+                            Log.d(TAG,
+                                    "Timer command published successfully: "
+                                            + command);
+
+                            callback.onSuccess();
+
+                            notifyPublishComplete(LED_DESIRED_STATE_TOPIC);
+                        }
+
+                        @Override
+                        public void onFailure(
+                                IMqttToken asyncActionToken,
+                                Throwable exception) {
+
+                            Log.e(TAG,
+                                    "Timer command publish failed",
+                                    exception);
+
+                            callback.onFailure(getErrorMessage(exception));
+                        }
+                    }
+            );
+
+        } catch (MqttException e) {
+
+            Log.e(TAG, "Timer publish exception", e);
+
+            callback.onFailure(getErrorMessage(e));
+        }
+    }
+
+    // Handle failure of pending timer command
+    private void failPendingTimerCommand(String error) {
+
+        TimerPublishCallback callback;
+
+        synchronized (this) {
+
+            callback = pendingTimerCallback;
+
+            pendingTimerCommand = null;
+            pendingTimerCallback = null;
+        }
+
+        if (callback != null) {
+
+            Log.e(TAG, "Timer command failed: " + error);
+
+            callback.onFailure(error);
+        }
     }
 
     // Generic MQTT publish method
@@ -583,5 +750,8 @@ public class MqttManager {
         if (currentListener != null) {
             currentListener.onPublishComplete(topic);
         }
+    }
+    public boolean isConnectionInProgress() {
+        return connectionInProgress;
     }
 }

@@ -33,6 +33,13 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         //btnBrokerSettings = findViewById(R.id.btnBrokerSettings);
 
+        Button btnLedTimer = findViewById(R.id.btnLedTimer);
+
+        btnLedTimer.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, TimerActivity.class);
+            startActivity(intent);
+        });
+
         LinearLayout cardMqttBroker =
                 findViewById(R.id.cardMqttBroker);
 

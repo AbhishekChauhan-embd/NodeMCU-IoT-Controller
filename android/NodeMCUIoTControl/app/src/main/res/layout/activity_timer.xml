@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F3F6FB"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <!-- Header -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Device Scheduler"
+            android:textSize="25sp"
+            android:textStyle="bold"
+            android:textColor="#172B4D" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Built-in LED"
+            android:textSize="15sp"
+            android:textColor="#7B8798"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="25dp" />
+
+        <!-- Scheduling Mode -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="SCHEDULING MODE"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#53627A" />
+
+        <RadioGroup
+            android:id="@+id/radioScheduleMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="12dp">
+
+            <RadioButton
+                android:id="@+id/radioDurationMode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Duration"
+                android:checked="true" />
+
+            <RadioButton
+                android:id="@+id/radioTimingMode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Timing"
+                android:layout_marginStart="25dp" />
+
+        </RadioGroup>
+
+        <!-- Device State -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="DEVICE STATE"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#53627A"
+            android:layout_marginTop="28dp" />
+
+        <RadioGroup
+            android:id="@+id/radioDeviceState"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="12dp">
+
+            <RadioButton
+                android:id="@+id/radioDeviceOn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ON"
+                android:checked="true" />
+
+            <RadioButton
+                android:id="@+id/radioDeviceOff"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="OFF"
+                android:layout_marginStart="25dp" />
+
+        </RadioGroup>
+
+        <!-- Duration Section -->
+        <LinearLayout
+            android:id="@+id/layoutDuration"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="DURATION"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#53627A"
+                android:layout_marginTop="25dp" />
+
+            <Spinner
+                android:id="@+id/spinnerDuration"
+                android:layout_width="match_parent"
+                android:layout_height="55dp"
+                android:layout_marginTop="10dp" />
+
+            <EditText
+                android:id="@+id/edtCustomDuration"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Enter duration in minutes"
+                android:inputType="number"
+                android:visibility="gone"
+                android:layout_marginTop="12dp" />
+
+        </LinearLayout>
+
+        <!-- Timing Section -->
+        <LinearLayout
+            android:id="@+id/layoutTiming"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="EXECUTION TIME"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#53627A"
+                android:layout_marginTop="25dp" />
+
+            <TimePicker
+                android:id="@+id/timePicker"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:timePickerMode="spinner" />
+
+        </LinearLayout>
+
+        <!-- Start Button -->
+        <Button
+            android:id="@+id/btnStartTimer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Start Schedule"
+            android:textAllCaps="false"
+            android:textSize="16sp"
+            android:layout_marginTop="30dp"
+            android:backgroundTint="#2457A7" />
+
+        <!-- Cancel Button -->
+        <Button
+            android:id="@+id/btnCancelTimer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Cancel Timer"
+            android:textAllCaps="false"
+            android:textSize="15sp"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#E8F0FE"
+            android:textColor="#2457A7" />
+
+    </LinearLayout>
+
+</ScrollView>
